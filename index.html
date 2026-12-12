@@ -33,6 +33,9 @@ table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px so
 const $=s=>document.querySelector(s),AV=['♞','♛','♜','♝','♚','♟'];
 const init=()=>({nick:'Игрок',av:0,rating:100,mxr:100,w:0,l:0,d:0,st:0,bs:0,games:[],lv:[],snd:true});
 let S;try{S=Object.assign(init(),JSON.parse(localStorage.getItem('chetk')))}catch(e){S=init()}
+// Glicko-1: preserve existing rating and migrate old saves with an initial RD.
+S.rd=Number.isFinite(S.rd)?S.rd:350;
+S.lastRatedAt=Number.isFinite(S.lastRatedAt)?S.lastRatedAt:Date.now();
 const save=()=>{try{localStorage.setItem('chetk',JSON.stringify(S))}catch(e){}};
 const BOTS=[[100,'Совсем новичок'],[200,'Начинающий'],[500,'Новичок'],[800,'Любитель'],[1100,'Средний'],[1400,'Уверенный'],[1700,'Сильный'],[2000,'Продвинутый'],[2300,'Мастер'],[2600,'Гроссмейстер'],[2900,'Максимум']];
 const TC=[[3,'Блиц 3 мин','blitz'],[10,'Рапид 10 мин','rapid'],[30,'Классика 30 мин','classic']];
@@ -44,14 +47,14 @@ let anim=0,nd=0;
 function board(c,flip,last,hl,sl){let h='';const an=anim&&last&&last.from;let dx=0,dy=0;if(an){const fl=flip?-1:1;dx=('abcdefgh'.indexOf(last.from[0])-'abcdefgh'.indexOf(last.to[0]))*fl*100;dy=((8-last.from[1])-(8-last.to[1]))*fl*100}for(let i=0;i<64;i++){const r=flip?7-(i>>3):i>>3,f=flip?7-(i&7):i&7,s='abcdefgh'[f]+(8-r),p=c.get(s);
 h+=`<div class="sq ${(r+f)%2?'d':'l'} ${last&&(last.from==s||last.to==s)?'lm':''} ${sl==s?'sel':''} ${hl&&(s in hl)?'hl '+hl[s]:''} ${p&&p.type=='k'?kcls(c,p):''}" data-s="${s}" ${p?'draggable="true"':''}>${p?`<span class='p${p.color}${an&&last.to==s?' mvd':''}' ${an&&last.to==s?`style='--dx:${dx}%;--dy:${dy}%'`:''}>${U[p.type]}</span>`:''}${p&&p.type=='k'&&c.in_checkmate()?`<i class='bdg ${p.color==c.turn()?'bm':'bw'}'>${p.color==c.turn()?'#':'★'}</i>`:''}${(i&7)==0?`<i class="co rk">${8-r}</i>`:''}${(i>>3)==7?`<i class="co fl">${'abcdefgh'[f]}</i>`:''}</div>`}return h}
 function nav(v){V=v;rep=null;if(v!='game')sel=null;draw()}
-function draw(){$('#pf').innerHTML=`<button class="pfb" onclick="nav('prof')"><span class="av2">${AV[S.av]}</span><span><b>${S.nick}</b><br><small class="mu">Elo ${S.rating}</small></span></button>`;$('#nav').innerHTML=[['lobby','Лобби'],['learn','Уроки'],['set','Настройки']].map(([k,n])=>`<button class="${V==k||(V=='game'&&k=='lobby')?'on':''}" onclick="nav('${k}')">${n}</button>`).join('');
+function draw(){$('#pf').innerHTML=`<button class="pfb" onclick="nav('prof')"><span class="av2">${AV[S.av]}</span><span><b>${S.nick}</b><br><small class="mu">Glicko ${S.rating} · RD ${Math.round(S.rd)}</small></span></button>`;$('#nav').innerHTML=[['lobby','Лобби'],['learn','Уроки'],['set','Настройки']].map(([k,n])=>`<button class="${V==k||(V=='game'&&k=='lobby')?'on':''}" onclick="nav('${k}')">${n}</button>`).join('');
 ({lobby:vLobby,play:vPlay,game:vGame,hist:vHist,prof:vProf,learn:vLearn,set:vSet})[V]()}
-function head(){return `<div class="card row"><div style="display:flex;gap:14px;align-items:center"><div class="av">${AV[S.av]}</div><div><b>${S.nick}</b><div class="mu">Elo ${S.rating} · К/Д ${kd()}</div><div class="mu">Побед ${S.w} · Ничьих ${S.d} · Поражений ${S.l}</div></div></div></div>`}
+function head(){return `<div class="card row"><div style="display:flex;gap:14px;align-items:center"><div class="av">${AV[S.av]}</div><div><b>${S.nick}</b><div class="mu">Glicko ${S.rating} · RD ${Math.round(S.rd)} · К/Д ${kd()}</div><div class="mu">Побед ${S.w} · Ничьих ${S.d} · Поражений ${S.l}</div></div></div></div>`}
 function vPlay(){$('#m').innerHTML=head()+`<div class="card"><h2>Новая партия</h2><div class="row"><div><label>Бот</label><select id="be">${BOTS.map(b=>`<option value="${b[0]}" ${b[0]==cfg.elo?'selected':''}>${b[0]} Elo — ${b[1]}</option>`).join('')}</select></div>
 <div><label>Контроль времени</label><select id="tc">${TC.map((t,i)=>`<option value="${i}" ${i==cfg.tc?'selected':''}>${t[1]}</option>`).join('')}</select></div>
 <div><label>Цвет</label><select id="co"><option value="w">Белые</option><option value="b" ${cfg.col=='b'?'selected':''}>Чёрные</option><option value="r">Случайно</option></select></div></div>
 <div class="btns"><button class="pri" onclick="go('bot')">Играть с ботом</button><button onclick="go('local')">Играть с человеком (на одном экране)</button><button onclick="go('bot',1)">Быстрая игра</button></div>
-<p class="mu">Чем выше Elo бота, тем он сильнее. Победа над сильным ботом даёт больше Elo, поражение отнимает Elo, пат даёт −1. Локальная партия — без рейтинга.</p></div>`}
+<p class="mu">Чем выше рейтинг бота, тем он сильнее. Рейтинг рассчитывается по Glicko-1 с учётом RD и неактивности. Локальная партия — без рейтинга.</p></div>`}
 function go(mode,quick){let elo=+$('#be').value,tc=+$('#tc').value,col=$('#co').value;if(quick){elo=BOTS.reduce((a,b)=>Math.abs(b[0]-S.rating)<Math.abs(a[0]-S.rating)?b:a)[0];tc=1;col='r'}cfg={elo,tc,col};if(col=='r')col=Math.random()<.5?'w':'b';
 G={c:new Chess(),col,elo,tc:TC[tc],t:{w:TC[tc][0]*60,b:TC[tc][0]*60},mode,redo:[],over:false,start:Date.now(),last:Date.now(),res:null};V='game';draw();clearInterval(tm);tm=setInterval(tick,250);if(mode=='bot'&&col=='b')setTimeout(bot,300)}
 function vGame(){const g=G;$('#m').innerHTML=`<div class="row"><div><div class="bw"><div class="clkrow"><b id="lt"></b><span class="clk" id="ct"></span></div><div class="bwrap"><div id="bd"></div></div><div class="clkrow"><b id="lb"></b><span class="clk" id="cb2"></span></div></div></div><div><div class="card"><div class="mu">${g.mode=='bot'?'Бот '+g.elo+' Elo':'Локальная игра'} · ${g.tc[1]}</div><div id="st"><b></b></div></div>
@@ -69,11 +72,41 @@ function promo(f,t){if($('#pm'))return;const fl=vb()=='b',cl=fl?7-'abcdefgh'.ind
 function pk(f,t,x){const o=$('#pm');if(o)o.remove();mv(f,t,x)}
 function tick(){if(!G||G.over)return;const n=Date.now(),dt=(n-G.last)/1000;G.last=n;const t=G.c.turn();G.t[t]-=dt;if(G.t[t]<=0){G.t[t]=0;finish(t=='w'?'b':'w','Время вышло')}clocks()}
 function after(){const c=G.c;if(c.in_checkmate())finish(c.turn()=='w'?'b':'w','Мат');else if(c.in_stalemate())finish('d','Пат');else if(c.in_threefold_repetition())finish('d','Троекратное повторение');else if(c.insufficient_material())finish('d','Недостаточно материала');else if(c.in_draw())finish('d','Ничья (правило 50 ходов)')}
+// ---- Рейтинговая система Glicko-1 ----
+const GL={scale:173.7178,q:Math.log(10)/400,c:34.6,maxRD:350,minRD:30,botRD:50,periodDays:30};
+function glickoDecay(now){
+ const elapsedDays=Math.max(0,(now-(S.lastRatedAt||now))/86400000);
+ const inactivePeriods=elapsedDays/GL.periodDays;
+ S.rd=Math.min(GL.maxRD,Math.sqrt(S.rd*S.rd+GL.c*GL.c*inactivePeriods));
+}
+function glicko1(score,opponentRating,opponentRD){
+ const now=Date.now();
+ glickoDecay(now);
+ const mu=(S.rating-1500)/GL.scale,phi=S.rd/GL.scale;
+ const muj=(opponentRating-1500)/GL.scale,phij=opponentRD/GL.scale;
+ const g=1/Math.sqrt(1+3*GL.q*GL.q*phij*phij/(Math.PI*Math.PI));
+ const expected=1/(1+Math.exp(-g*(mu-muj)));
+ const E=Math.min(1-1e-12,Math.max(1e-12,expected));
+ const variance=1/(GL.q*GL.q*g*g*E*(1-E));
+ const impact=GL.q*g*(score-E);
+ const newPhi=1/Math.sqrt(1/(phi*phi)+1/variance);
+ const newMu=mu+newPhi*newPhi*impact;
+ const oldRating=S.rating;
+ S.rating=Math.round(1500+GL.scale*newMu);
+ S.rd=Math.max(GL.minRD,Math.min(GL.maxRD,GL.scale*newPhi));
+ S.lastRatedAt=now;
+ return S.rating-oldRating;
+}
 function finish(w,why){if(G.over)return;G.over=true;let txt=w=='d'?'Ничья — '+why:(w=='w'?'Белые':'Чёрные')+' победили — '+why,delta=0;
-if(G.mode=='bot'){const k=G.tc[2],sc=w=='d'?.5:(w==G.col?1:0),r=S.rating,ex=1/(1+Math.pow(10,(G.elo-r)/400));delta=Math.round(32*(sc-ex));if(sc==1)delta=Math.max(1,delta);else if(sc==0)delta=Math.min(-1,delta);else if(G.c.in_stalemate())delta=-1;S.rating=Math.max(0,r+delta);delta=S.rating-r;S.mxr=Math.max(S.mxr||100,S.rating);
-if(sc==1){S.w++;S.st++;S.bs=Math.max(S.bs,S.st)}else if(sc==0){S.l++;S.st=0}else S.d++;txt+=` · рейтинг ${delta>=0?'+':''}${delta}`}
+if(G.mode=='bot'){
+ const score=w=='d'?.5:(w==G.col?1:0);
+ delta=glicko1(score,G.elo,GL.botRD);
+ S.mxr=Math.max(S.mxr||S.rating,S.rating);
+ if(score==1){S.w++;S.st++;S.bs=Math.max(S.bs,S.st)}else if(score==0){S.l++;S.st=0}else S.d++;
+ txt+=` · Glicko-1 ${delta>=0?'+':''}${delta} (RD ${Math.round(S.rd)})`;
+}
 G.res={w,txt};const c=G.c;c.header('White',G.col=='w'?S.nick:'Bot '+G.elo,'Black',G.col=='b'?S.nick:'Bot '+G.elo,'Result',w=='w'?'1-0':w=='b'?'0-1':'1/2-1/2');
-S.games.unshift({d:Date.now(),elo:G.mode=='bot'?G.elo:null,col:G.col,w,dur:Math.round((Date.now()-G.start)/1000),pgn:c.pgn(),k:G.tc[2],delta,mode:G.mode,after:S.rating});S.games=S.games.slice(0,200);save();rb()}
+S.games.unshift({d:Date.now(),elo:G.mode=='bot'?G.elo:null,col:G.col,w,dur:Math.round((Date.now()-G.start)/1000),pgn:c.pgn(),k:G.tc[2],delta,mode:G.mode,after:S.rating,rd:S.rd});S.games=S.games.slice(0,200);save();rb()}
 function resign(){if(!G.over)finish(G.mode=='bot'?(G.col=='w'?'b':'w'):G.c.turn()=='w'?'b':'w','Сдача')}
 function undo(){if(G.over)return;const n=G.mode=='bot'?(G.c.turn()==G.col?2:1):1;for(let i=0;i<n;i++){const m=G.c.undo();if(m)G.redo.push(m)}sel=null;rb()}
 function redo(){if(G.over)return;const n=G.mode=='bot'?2:1;for(let i=0;i<n&&G.redo.length;i++){const m=G.redo.pop();G.c.move(m)}rb()}
@@ -99,7 +132,7 @@ function rs(n){rep.i=Math.min(rep.mv.length,Math.max(0,n));repBoard()}
 function vRep(){$('#m').innerHTML=`<div class="row"><div><div id="bd"></div></div><div class="card"><h2>Просмотр партии</h2><p id="rp" class="mu"></p><div class="btns"><button onclick="rs(0)">⏮ В начало</button><button onclick="rs(rep.i-1)">◀</button><button onclick="rs(rep.i+1)">▶</button><button onclick="rs(rep.mv.length)">⏭</button><button class="pri" onclick="play()">Повтор</button></div><label>PGN (скопируйте для экспорта)</label><textarea readonly onclick="this.select()">${rep.g.pgn}</textarea><div class="btns"><button onclick="nav('lobby')">← В лобби</button></div></div></div>`;rs(rep.i)}
 let pt=null;function play(){clearInterval(pt);rs(0);pt=setInterval(()=>{if(!rep||rep.i>=rep.mv.length||V!='hist'){clearInterval(pt);return}rs(rep.i+1)},700)}
 function vProf(){const rt=['blitz','rapid','classic'],nm={blitz:'Блиц',rapid:'Рапид',classic:'Классика'},tot=S.w+S.l+S.d,xp=S.games.length*20+S.lv.length*50,lvl=Math.floor(xp/100)+1;
-const ach=[['Первая партия',S.games.length>=1],['10 партий',S.games.length>=10],['Первая победа',S.w>=1],['Серия 3 победы',S.bs>=3],['Рейтинг 1200+',Math.max(...Object.values(S.mx))>=1200],['5 уроков',S.lv.length>=5]];
+const ach=[['Первая партия',S.games.length>=1],['10 партий',S.games.length>=10],['Первая победа',S.w>=1],['Серия 3 победы',S.bs>=3],['Glicko 1200+',Math.max(...Object.values(S.mx))>=1200],['5 уроков',S.lv.length>=5]];
 $('#m').innerHTML=head()+`<div class="row"><div class="card"><h2>Рейтинги</h2>${rt.map(k=>`<p>${nm[k]}: <b>${S.r[k]}</b> <span class="mu">(макс. ${S.mx[k]})</span></p>`).join('')}<h2>Статистика</h2><p>Партий: ${tot} · Побед ${S.w} · Ничьих ${S.d} · Поражений ${S.l}<br>Процент побед: ${tot?Math.round(S.w/tot*100):0}% · Серия: ${S.st} (лучшая ${S.bs})<br>Уровень ${lvl} · ${xp} XP</p></div>
 <div class="card"><h2>Достижения</h2>${ach.map(a=>`<p>${a[1]?'🏆':'🔒'} ${a[0]}</p>`).join('')}<h2>История рейтинга</h2><div class="mv">${S.games.filter(g=>g.delta||g.mode=='bot').slice(0,12).map(g=>`${nm[g.k]}: ${g.after} (${g.delta>=0?'+':''}${g.delta})`).join('<br>')||'—'}</div></div></div>`}
 function vSet(){$('#m').innerHTML=head()+`<div class="card"><h2>Настройки</h2><label>Никнейм</label><input id="nk" value="${S.nick}" maxlength="16" onchange="S.nick=this.value||'Игрок';save()"><label>Аватар</label><div class="btns">${AV.map((a,i)=>`<button class="${S.av==i?'on':''}" onclick="S.av=${i};save();vSet()">${a}</button>`).join('')}</div><label>Звуки</label><button onclick="S.snd=!S.snd;save();vSet()">${S.snd?'Включены':'Выключены'}</button>
@@ -107,8 +140,8 @@ function vSet(){$('#m').innerHTML=head()+`<div class="card"><h2>Настройк
 const kd=()=>S.l?(S.w/S.l).toFixed(2):S.w.toFixed(2);
 const HOW=`<div class="card"><h2>Как играть</h2><p>Цель — поставить мат: король под шахом, и спасти его нельзя. Белые ходят первыми, ходы чередуются.</p><p>♟ Пешка идёт вперёд на 1 клетку (с исходной — на 2), бьёт по диагонали. Дойдя до края, превращается (здесь — в ферзя).<br>♞ Конь ходит буквой «Г» и перепрыгивает фигуры.<br>♝ Слон — по диагоналям. ♜ Ладья — по прямым.<br>♛ Ферзь — как ладья и слон вместе. ♚ Король — на 1 клетку в любую сторону.</p><p>Рокировка: король на 2 клетки к ладье (ходите королём), если они ещё не ходили и между ними пусто. Взятие на проходе: пешка бьёт пешку, которая прошла через 2 клетки, как будто та сделала 1 шаг. Пат — ходов нет, но шаха нет: ничья.</p><p class="mu">Нажмите на фигуру — подсветятся клетки, куда она может пойти. Затем нажмите на клетку или перетащите фигуру.</p></div>`;
 function histCard(){return `<div class="card"><h2>История партий</h2>${S.games.length?`<table><tr><th>Дата</th><th>Соперник</th><th>Цвет</th><th>Результат</th><th>Время</th></tr>${S.games.map((g,i)=>{const r=g.w=='d'?'Ничья':g.w==g.col?'Победа':'Поражение';return `<tr class="c" onclick="openRep(${i})"><td>${new Date(g.d).toLocaleString('ru')}</td><td>${g.elo?'Бот '+g.elo:'Человек'}</td><td>${g.col=='w'?'Белые':'Чёрные'}</td><td class="${r=='Победа'?'win':r=='Поражение'?'los':''}">${r}${g.delta?' ('+(g.delta>0?'+':'')+g.delta+')':''}</td><td>${dur(g.dur)}</td></tr>`}).join('')}</table>`:'<p class="mu">Партий пока нет — сыграйте первую.</p>'}</div>`}
-function vLobby(){$('#m').innerHTML=`<div class="card hero"><h1>CHETK CHESS</h1><p class="mu">Играйте с ботами, учитесь и растите в рейтинге</p><div class="btns" style="justify-content:center"><button class="pri big" onclick="nav('play')">▶ Играть</button><button class="big" onclick="nav('learn')">📚 Уроки</button></div></div><div class="card"><h2>Статистика</h2><div class="row stat"><div><b>${S.rating}</b><br><span class="mu">Elo</span></div><div><b class="win">${S.w}</b><br><span class="mu">Побед</span></div><div><b class="los">${S.l}</b><br><span class="mu">Поражений</span></div><div><b>${S.d}</b><br><span class="mu">Ничьих</span></div><div><b>${kd()}</b><br><span class="mu">К/Д</span></div></div></div>`+histCard()}
-function vProf(){const tot=S.w+S.l+S.d,xp=S.games.length*20+S.lv.length*50,ach=[['Первая партия',S.games.length>=1],['10 партий',S.games.length>=10],['Первая победа',S.w>=1],['Серия 3 победы',S.bs>=3],['Elo 300+',(S.mxr||0)>=300],['5 уроков',S.lv.length>=5]];$('#m').innerHTML=head()+`<div class="row"><div class="card"><h2>Рейтинг</h2><p>Elo: <b>${S.rating}</b> <span class="mu">(макс. ${S.mxr||S.rating})</span></p><p>Партий: ${tot} · К/Д: ${kd()} · Побед: ${tot?Math.round(S.w/tot*100):0}%<br>Серия побед: ${S.st} (лучшая ${S.bs})<br>Уровень ${Math.floor(xp/100)+1} · ${xp} XP</p><h2>История рейтинга</h2><div class="mv">${S.games.filter(g=>g.mode=='bot'&&g.after!=null).slice(0,12).map(g=>`Бот ${g.elo}: ${g.after} (${g.delta>=0?'+':''}${g.delta})`).join('<br>')||'—'}</div></div><div class="card"><h2>Достижения</h2>${ach.map(a=>`<p>${a[1]?'🏆':'🔒'} ${a[0]}</p>`).join('')}</div></div>`}
+function vLobby(){$('#m').innerHTML=`<div class="card hero"><h1>CHETK CHESS</h1><p class="mu">Играйте с ботами, учитесь и растите в рейтинге</p><div class="btns" style="justify-content:center"><button class="pri big" onclick="nav('play')">▶ Играть</button><button class="big" onclick="nav('learn')">📚 Уроки</button></div></div><div class="card"><h2>Статистика</h2><div class="row stat"><div><b>${S.rating}</b><br><span class="mu">Glicko-1</span></div><div><b class="win">${S.w}</b><br><span class="mu">Побед</span></div><div><b class="los">${S.l}</b><br><span class="mu">Поражений</span></div><div><b>${S.d}</b><br><span class="mu">Ничьих</span></div><div><b>${kd()}</b><br><span class="mu">К/Д</span></div></div></div>`+histCard()}
+function vProf(){const tot=S.w+S.l+S.d,xp=S.games.length*20+S.lv.length*50,ach=[['Первая партия',S.games.length>=1],['10 партий',S.games.length>=10],['Первая победа',S.w>=1],['Серия 3 победы',S.bs>=3],['Glicko 300+',(S.mxr||0)>=300],['5 уроков',S.lv.length>=5]];$('#m').innerHTML=head()+`<div class="row"><div class="card"><h2>Рейтинг</h2><p>Glicko-1: <b>${S.rating}</b> · RD <b>${Math.round(S.rd)}</b> <span class="mu">(макс. ${S.mxr||S.rating})</span></p><p>Партий: ${tot} · К/Д: ${kd()} · Побед: ${tot?Math.round(S.w/tot*100):0}%<br>Серия побед: ${S.st} (лучшая ${S.bs})<br>Уровень ${Math.floor(xp/100)+1} · ${xp} XP</p><h2>История рейтинга</h2><div class="mv">${S.games.filter(g=>g.mode=='bot'&&g.after!=null).slice(0,12).map(g=>`Бот ${g.elo}: ${g.after} (${g.delta>=0?'+':''}${g.delta})`).join('<br>')||'—'}</div></div><div class="card"><h2>Достижения</h2>${ach.map(a=>`<p>${a[1]?'🏆':'🔒'} ${a[0]}</p>`).join('')}</div></div>`}
 function kcls(c,p){if(c.in_checkmate())return p.color==c.turn()?'mate':'won';return p.color==c.turn()&&c.in_check()?'chk':''}
 if(S.lvm!==2){S.lv=[];S.lvm=2}
 function m1(c){return c.moves().some(s=>s.endsWith('#'))}
