@@ -42,7 +42,35 @@ const TC=[[3,'Блиц 3 мин','blitz'],[10,'Рапид 10 мин','rapid'],[3
 const PUZ=[['6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1','Мат в один ход: ладья на последнюю горизонталь'],['k7/8/1K6/8/8/8/8/7R w - - 0 1','Мат в один ход: король помогает ладье'],['r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4','Мат в один ход: удар по f7 («мат учёного»)'],['7k/5Q2/6K1/8/8/8/8/8 w - - 0 1','Мат в один ход: ферзь и король'],['6k1/5p1p/6p1/8/8/8/1Q6/K7 w - - 0 1','Мат в один ход: ферзь на b8 — шах, король заперт пешками']];
 let V='lobby',G=null,P=null,sel=null,tm=null,cfg={elo:100,col:'w',tc:1},rep=null;
 const U={p:'♟︎',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
-function snd(cap){if(!S.snd)return;try{const a=new (window.AudioContext||webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=cap?220:420;o.type='triangle';g.gain.setValueAtTime(.2,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.15);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.15)}catch(e){}}
+let audioCtx=null;
+function snd(type='move'){
+ if(!S.snd)return;
+ try{
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  const a=audioCtx||(audioCtx=new AC());if(a.state==='suspended')a.resume();
+  const now=a.currentTime;
+  const hit=(freq,dur,vol,wave='sine',delay=0)=>{
+   const o=a.createOscillator(),g=a.createGain();o.type=wave;o.frequency.setValueAtTime(freq,now+delay);
+   g.gain.setValueAtTime(.0001,now+delay);g.gain.exponentialRampToValueAtTime(vol,now+delay+.006);
+   g.gain.exponentialRampToValueAtTime(.0001,now+delay+dur);o.connect(g);g.connect(a.destination);
+   o.start(now+delay);o.stop(now+delay+dur+.01);
+  };
+  const noise=(dur,vol,cutoff,delay=0)=>{
+   const n=a.createBufferSource(),b=a.createBuffer(1,Math.ceil(a.sampleRate*dur),a.sampleRate),d=b.getChannelData(0);
+   for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+   n.buffer=b;const f=a.createBiquadFilter(),g=a.createGain();f.type='lowpass';f.frequency.value=cutoff;
+   g.gain.setValueAtTime(vol,now+delay);g.gain.exponentialRampToValueAtTime(.0001,now+delay+dur);
+   n.connect(f);f.connect(g);g.connect(a.destination);n.start(now+delay);n.stop(now+delay+dur);
+  };
+  if(type==='move'){noise(.055,.20,1500);hit(165,.075,.12,'triangle');}
+  else if(type==='capture'){noise(.095,.28,1100);hit(105,.12,.19,'triangle');hit(245,.045,.06,'sine',.018);}
+  else if(type==='check'){noise(.045,.12,1900);hit(660,.11,.10,'sine');hit(880,.13,.075,'sine',.105);}
+  else if(type==='castle'||type==='promotion'){noise(.06,.17,1400);hit(210,.07,.10,'triangle');hit(type==='castle'?320:520,.10,.08,'sine',.075);}
+  else if(type==='win'){[523,659,784].forEach((n,i)=>hit(n,.24,.09,'sine',i*.12));}
+  else if(type==='loss'){hit(330,.18,.10,'triangle');hit(220,.28,.09,'triangle',.17);}
+  else if(type==='draw'){hit(392,.16,.08,'sine');hit(330,.20,.07,'sine',.16);}
+ }catch(e){}
+}
 let anim=0,nd=0;
 function board(c,flip,last,hl,sl){let h='';const an=anim&&last&&last.from;let dx=0,dy=0;if(an){const fl=flip?-1:1;dx=('abcdefgh'.indexOf(last.from[0])-'abcdefgh'.indexOf(last.to[0]))*fl*100;dy=((8-last.from[1])-(8-last.to[1]))*fl*100}for(let i=0;i<64;i++){const r=flip?7-(i>>3):i>>3,f=flip?7-(i&7):i&7,s='abcdefgh'[f]+(8-r),p=c.get(s);
 h+=`<div class="sq ${(r+f)%2?'d':'l'} ${last&&(last.from==s||last.to==s)?'lm':''} ${sl==s?'sel':''} ${hl&&(s in hl)?'hl '+hl[s]:''} ${p&&p.type=='k'?kcls(c,p):''}" data-s="${s}" ${p?'draggable="true"':''}>${p?`<span class='p${p.color}${an&&last.to==s?' mvd':''}' ${an&&last.to==s?`style='--dx:${dx}%;--dy:${dy}%'`:''}>${U[p.type]}</span>`:''}${p&&p.type=='k'&&c.in_checkmate()?`<i class='bdg ${p.color==c.turn()?'bm':'bw'}'>${p.color==c.turn()?'#':'★'}</i>`:''}${(i&7)==0?`<i class="co rk">${8-r}</i>`:''}${(i>>3)==7?`<i class="co fl">${'abcdefgh'[f]}</i>`:''}</div>`}return h}
@@ -62,7 +90,7 @@ function vGame(){const g=G;$('#m').innerHTML=`<div class="row"><div><div class="
 const b=$('#bd');b.onclick=e=>{const q=e.target.closest('.sq');q&&clk(q.dataset.s)};b.ondragstart=e=>{const q=e.target.closest('.sq');if(q)clk(q.dataset.s,1);e.dataTransfer.setData('t','x')};b.ondragover=e=>e.preventDefault();b.ondrop=e=>{e.preventDefault();const q=e.target.closest('.sq');if(q&&sel){nd=1;mv(sel,q.dataset.s);nd=0}};rb()}
 function mine(){return G.mode=='local'||G.c.turn()==G.col}
 function clk(s,drag){if(G.over||!mine())return;const c=G.c,p=c.get(s);if(sel&&sel!=s&&mv(sel,s))return;if(p&&p.color==c.turn()){sel=s}else sel=null;rb()}
-function mv(f,t,pr){const p0=G.c.get(f);if(!pr&&p0&&p0.type=='p'&&(t[1]=='8'||t[1]=='1')&&G.c.moves({square:f,verbose:true}).some(x=>x.to==t)){promo(f,t);return true}const m=G.c.move({from:f,to:t,promotion:pr||'q'});if(!m){return false}G.redo=[];sel=null;snd(m.captured);anim=!nd;rb();anim=0;after();if(!G.over&&G.mode=='bot')setTimeout(bot,200);return true}
+function mv(f,t,pr){const p0=G.c.get(f);if(!pr&&p0&&p0.type=='p'&&(t[1]=='8'||t[1]=='1')&&G.c.moves({square:f,verbose:true}).some(x=>x.to==t)){promo(f,t);return true}const m=G.c.move({from:f,to:t,promotion:pr||'q'});if(!m){return false}G.redo=[];sel=null;snd(m.captured?'capture':G.c.in_check()?'check':(m.flags&&(m.flags.includes('k')||m.flags.includes('q')))?'castle':m.flags&&m.flags.includes('p')?'promotion':'move');anim=!nd;rb();anim=0;after();if(!G.over&&G.mode=='bot')setTimeout(bot,200);return true}
 function rb(){if(V!='game')return;const c=G.c,h={};if(sel)c.moves({square:sel,verbose:true}).forEach(m=>h[m.to]=m.captured?'cap':'');const H=c.history({verbose:true});$('#bd').innerHTML=board(c,vb()=='b',H[H.length-1],h,sel);
 let s='',hs=c.history();for(let i=0;i<hs.length;i+=2)s+=`${i/2+1}. ${hs[i]} ${hs[i+1]||''}  `;$('#mv').innerHTML=s;const el=$('#st');if(G.over){const win=G.mode=='bot'&&G.res.w==G.col,los=G.mode=='bot'&&G.res.w!='d'&&G.res.w!=G.col;el.innerHTML=`<div class='rbn ${win?'g':los?'r':'n'}'>${win?'🏆 Победа!':los?'Поражение':G.res.w=='d'?'Ничья':'Игра окончена'}<br><small>${G.res.txt}</small></div><div class='btns'><button class='pri' onclick="nav('play')">Новая партия</button><button onclick="nav('lobby')">В лобби</button></div>`}else el.innerHTML='<b>'+(c.turn()=='w'?'Ход белых':'Ход чёрных')+(c.in_check()?' · шах!':'')+'</b>';clocks()}
 const fm=t=>{t=Math.max(0,Math.ceil(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
@@ -97,7 +125,7 @@ function glicko1(score,opponentRating,opponentRD){
  S.lastRatedAt=now;
  return S.rating-oldRating;
 }
-function finish(w,why){if(G.over)return;G.over=true;let txt=w=='d'?'Ничья — '+why:(w=='w'?'Белые':'Чёрные')+' победили — '+why,delta=0;
+function finish(w,why){if(G.over)return;G.over=true;snd(w=='d'?'draw':(G.mode=='bot'&&w==G.col)?'win':'loss');let txt=w=='d'?'Ничья — '+why:(w=='w'?'Белые':'Чёрные')+' победили — '+why,delta=0;
 if(G.mode=='bot'){
  const score=w=='d'?.5:(w==G.col?1:0);
  delta=glicko1(score,G.elo,GL.botRD);
@@ -135,7 +163,7 @@ function vProf(){const rt=['blitz','rapid','classic'],nm={blitz:'Блиц',rapid
 const ach=[['Первая партия',S.games.length>=1],['10 партий',S.games.length>=10],['Первая победа',S.w>=1],['Серия 3 победы',S.bs>=3],['Glicko 1200+',Math.max(...Object.values(S.mx))>=1200],['5 уроков',S.lv.length>=5]];
 $('#m').innerHTML=head()+`<div class="row"><div class="card"><h2>Рейтинги</h2>${rt.map(k=>`<p>${nm[k]}: <b>${S.r[k]}</b> <span class="mu">(макс. ${S.mx[k]})</span></p>`).join('')}<h2>Статистика</h2><p>Партий: ${tot} · Побед ${S.w} · Ничьих ${S.d} · Поражений ${S.l}<br>Процент побед: ${tot?Math.round(S.w/tot*100):0}% · Серия: ${S.st} (лучшая ${S.bs})<br>Уровень ${lvl} · ${xp} XP</p></div>
 <div class="card"><h2>Достижения</h2>${ach.map(a=>`<p>${a[1]?'🏆':'🔒'} ${a[0]}</p>`).join('')}<h2>История рейтинга</h2><div class="mv">${S.games.filter(g=>g.delta||g.mode=='bot').slice(0,12).map(g=>`${nm[g.k]}: ${g.after} (${g.delta>=0?'+':''}${g.delta})`).join('<br>')||'—'}</div></div></div>`}
-function vSet(){$('#m').innerHTML=head()+`<div class="card"><h2>Настройки</h2><label>Никнейм</label><input id="nk" value="${S.nick}" maxlength="16" onchange="S.nick=this.value||'Игрок';save()"><label>Аватар</label><div class="btns">${AV.map((a,i)=>`<button class="${S.av==i?'on':''}" onclick="S.av=${i};save();vSet()">${a}</button>`).join('')}</div><label>Звуки</label><button onclick="S.snd=!S.snd;save();vSet()">${S.snd?'Включены':'Выключены'}</button>
+function vSet(){$('#m').innerHTML=head()+`<div class="card"><h2>Настройки</h2><label>Никнейм</label><input id="nk" value="${S.nick}" maxlength="16" onchange="S.nick=this.value||'Игрок';save()"><label>Аватар</label><div class="btns">${AV.map((a,i)=>`<button class="${S.av==i?'on':''}" onclick="S.av=${i};save();vSet()">${a}</button>`).join('')}</div><label>Звуки</label><div class="btns"><button onclick="S.snd=!S.snd;save();vSet()">${S.snd?'Включены':'Выключены'}</button><button onclick="snd('move')" ${S.snd?'':'disabled'}>Прослушать</button></div><p class="mu">Звуки ходов, взятий, шаха и окончания партии.</p>
 <div class="btns"><button onclick="if(S.confirm){S=init();save();vSet()}else{S.confirm=1;this.textContent='Нажмите ещё раз для сброса всего прогресса'}">Сбросить прогресс</button></div></div>`}
 const kd=()=>S.l?(S.w/S.l).toFixed(2):S.w.toFixed(2);
 const HOW=`<div class="card"><h2>Как играть</h2><p>Цель — поставить мат: король под шахом, и спасти его нельзя. Белые ходят первыми, ходы чередуются.</p><p>♟ Пешка идёт вперёд на 1 клетку (с исходной — на 2), бьёт по диагонали. Дойдя до края, превращается (здесь — в ферзя).<br>♞ Конь ходит буквой «Г» и перепрыгивает фигуры.<br>♝ Слон — по диагоналям. ♜ Ладья — по прямым.<br>♛ Ферзь — как ладья и слон вместе. ♚ Король — на 1 клетку в любую сторону.</p><p>Рокировка: король на 2 клетки к ладье (ходите королём), если они ещё не ходили и между ними пусто. Взятие на проходе: пешка бьёт пешку, которая прошла через 2 клетки, как будто та сделала 1 шаг. Пат — ходов нет, но шаха нет: ничья.</p><p class="mu">Нажмите на фигуру — подсветятся клетки, куда она может пойти. Затем нажмите на клетку или перетащите фигуру.</p></div>`;
