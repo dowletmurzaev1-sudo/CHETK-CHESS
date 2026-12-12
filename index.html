@@ -112,7 +112,7 @@ if(G.mode=='bot'){
  const result=w=='d'?'draw':(w==G.col?'win':'loss');
  delta=updateElo(result,G.elo);
  S.mxr=Math.max(S.mxr||S.rating,S.rating);
- if(score==1){S.w++;S.st++;S.bs=Math.max(S.bs,S.st)}else if(score==0){S.l++;S.st=0}else S.d++;
+ if(result==='win'){S.w++;S.st++;S.bs=Math.max(S.bs,S.st)}else if(result==='loss'){S.l++;S.st=0}else S.d++;
  txt+=` · ELO ${delta>=0?'+':''}${delta}`;
 }
 G.res={w,txt};const c=G.c;c.header('White',G.col=='w'?S.nick:'Bot '+G.elo,'Black',G.col=='b'?S.nick:'Bot '+G.elo,'Result',w=='w'?'1-0':w=='b'?'0-1':'1/2-1/2');
