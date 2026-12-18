@@ -1,12 +1,12 @@
 {
-  "name": "CHESS AI",
-  "short_name": "CHESS AI",
+  "name": "CHETK CHESS",
+  "short_name": "CHETK CHESS",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0b1220",
-  "theme_color": "#111827",
-  "description": "Шахматы с помощником Stockfish",
+  "background_color": "#101820",
+  "theme_color": "#101820",
+  "description": "Классические шахматы против компьютера",
   "icons": [
     {
       "src": "icon.svg",
